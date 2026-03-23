@@ -203,27 +203,26 @@ public class FlutterBranchSdkPlugin: NSObject, FlutterPlugin, FlutterStreamHandl
     ) -> Bool {
         LogUtils.debug(message: "Scene willConnectTo session - Scene lifecycle")
         
-        // Perform Branch configuration (shared logic)
-        configureBranchSDK()
+        guard let _ = (scene as? UIWindowScene) else { return true }
         
-        // Extract launch options from connectionOptions
-        var launchOptions: [UIApplication.LaunchOptionsKey: Any] = [:]
-        
-        // Handle URL contexts from connectionOptions
-        if let urlContext = connectionOptions?.urlContexts.first {
-            launchOptions[.url] = urlContext.url
-            LogUtils.debug(message: "Scene connectionOptions URL: \(urlContext.url)")
-        }
-        
-        // Handle user activities from connectionOptions
+        // Workaround for SceneDelegate `continueUserActivity` not getting called on cold start:
         if let userActivity = connectionOptions?.userActivities.first {
-            launchOptions[.userActivityType] = userActivity.activityType
-            LogUtils.debug(message: "Scene connectionOptions UserActivity: \(userActivity.activityType ?? "unknown")")
+            LogUtils.debug(message: "Scene continue userActivity - Scene lifecycle")
+            return Branch.getInstance().continue(userActivity)
+        } else if let urlContexts = connectionOptions?.urlContexts, !urlContexts.isEmpty {
+            LogUtils.debug(message: "Scene openURLContexts - Scene lifecycle")
+            var handled = false
+            for urlContext in urlContexts {
+                LogUtils.debug(message: "Scene opening URL: \(urlContext.url)")
+                // Branch handles URL opening
+                if Branch.getInstance().application(UIApplication.shared, open: urlContext.url, options: [:]) {
+                    handled = true
+                }
+            }
+            return handled
         }
-        
-        // Initialize Branch session
-        initializeBranchSession(launchOptions: launchOptions)
-        
+
+        // No deep link - return true since session already initialized in didFinishLaunchingWithOptions
         return true
     }
     
